@@ -1,0 +1,28 @@
+# OS / Editor junk
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+tempCodeRunnerFile.*
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# MATLAB
+*.asv
+*.m~
+
+# Large raw/external datasets & copyrighted papers
+data/circor/
+data/btraining_normal/
+data/raw/
+data/normalized/
+docs/papers/
+*.zip
+*.rar
+*.7z
