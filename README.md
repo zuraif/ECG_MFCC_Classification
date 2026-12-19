@@ -1,13 +1,42 @@
-# Heart Sound Classification
+# PCG Heart Sound Classification (MFCC + DNN)
 
-Multi-class heart sound (PCG) classification pipeline combining **MATLAB** audio preprocessing & MFCC feature extraction with a **TensorFlow/Keras** deep neural network classifier.
+Multi-class phonocardiogram (PCG) classification pipeline combining **MATLAB** audio preprocessing & MFCC feature extraction with a **TensorFlow/Keras** deep neural network to classify five cardiac conditions:
 
-Classifies five cardiac categories:
-- **AS** — Aortic Stenosis
-- **MR** — Mitral Regurgitation
-- **MS** — Mitral Stenosis
-- **MVP** — Mitral Valve Prolapse
-- **N** — Normal
+| Code | Condition | Description |
+|---|---|---|
+| **AS** | Aortic Stenosis | Systolic ejection murmur |
+| **MR** | Mitral Regurgitation | Pansystolic murmur |
+| **MS** | Mitral Stenosis | Low-frequency diastolic rumble |
+| **MVP** | Mitral Valve Prolapse | Mid-systolic click / murmur |
+| **N** | Normal | Normal S1/S2 cardiac cycle |
+
+---
+
+## Verified Results
+
+Evaluated using the saved model (`models/heart_model.keras`), scaler (`models/scaler.pkl`), and label encoder (`models/label_encoder.pkl`) on the **stratified 80/20 test split** (`random_state=42`, `n = 200`, `40` recordings per class):
+
+- **Test Accuracy:** **92.50%** (`185 / 200`)
+- **Test Loss (Categorical Cross-Entropy):** **0.2311**
+- **Architecture:** `Input(78) → Dense(128, ReLU) → Dropout(0.2) → Dense(64, ReLU) → Dense(5, Softmax)` (**18,693 trainable parameters**)
+
+| Class | Precision | Recall | F1-Score | Support |
+|---|---:|---:|---:|---:|
+| **AS** | 87.5% | 87.5% | 87.5% | 40 |
+| **MR** | 94.9% | 92.5% | 93.7% | 40 |
+| **MS** | 90.5% | 95.0% | 92.7% | 40 |
+| **MVP** | 90.0% | 90.0% | 90.0% | 40 |
+| **N** | 100.0% | 97.5% | 98.7% | 40 |
+| **Macro / Weighted Avg** | **92.6%** | **92.5%** | **92.5%** | **200** |
+
+| Confusion Matrix | Per-Class Performance |
+|---|---|
+| ![Confusion Matrix](results/confusion_matrix.png) | ![Per-Class Performance](results/per_class_performance_bar_chart.png) |
+
+### Error Analysis
+- **Strong Normal separation:** `N` achieves `100.0%` precision and `97.5%` recall (`39/40` correct, with zero pathological recordings misclassified as Normal).
+- **Primary confusion — AS vs. MVP:** On the current stratified model, **AS** has the lowest F1-score (`87.5%`, `5` misclassifications — `3` predicted as `MVP`, `1` as `MR`, `1` as `MS`). In our earlier non-stratified run documented in the academic report (which reported `94.75%`–`95.5%` on an unbalanced test split), **MS** showed the lowest recall (`90.0%`) due to its subtle, low-frequency diastolic murmur.
+- **Why this happens:** Time-averaging MFCC, Δ, and ΔΔ coefficients into a single 78-D vector per clip discards temporal cycle ordering (where in systole/diastole a murmur peaks), making acoustically overlapping murmurs harder to separate.
 
 ---
 
@@ -52,51 +81,62 @@ Classifies five cardiac categories:
 
 ## Quick Start
 
-### 1. Feature Extraction (MATLAB)
-Requires Signal Processing Toolbox, Audio Toolbox, and Wavelet Toolbox (for segmentation scripts).
-
-```matlab
-cd('src/matlab')
-main
-```
-- **Option 1** normalizes `data/raw/<class>/*.wav` into `data/normalized/<class>/*.wav`.
-- **Option 2** extracts 78-D MFCC features (13 MFCC + 13 Δ + 13 ΔΔ, mean & std) into `features/<class>_MFCC_Features.csv`.
-
-### 2. Install Python Dependencies
+### 1. Install Python Dependencies
 ```bash
 pip install -r requirements.txt
 ```
 
-### 3. Train the Classifier
+### 2. Train & Evaluate the Classifier
+Uses the extracted feature matrices in `features/` directly (no raw audio download required):
 ```bash
 python src/python/train_model.py --epochs 20 --learning_rate 0.001 --batch_size 32
 ```
-Pass `--show_plot` to display the confusion matrix interactively. Training saves:
-- `models/heart_model.keras`
-- `models/scaler.pkl`
-- `models/label_encoder.pkl`
-- `results/confusion_matrix.png`
+Saves `models/heart_model.keras`, `models/scaler.pkl`, `models/label_encoder.pkl`, and `results/confusion_matrix.png`. Pass `--show_plot` to display the figure interactively.
 
-### 4. Run Inference
+### 3. Run Inference
 ```bash
 python src/python/predict.py
 ```
 
+### 4. Re-run Feature Extraction (MATLAB, Optional)
+Requires Signal Processing Toolbox, Audio Toolbox, and Wavelet Toolbox (for segmentation scripts):
+```matlab
+cd('src/matlab')
+main
+```
+- **Option 1** normalizes `data/raw/<class>/*.wav` → `data/normalized/<class>/*.wav`.
+- **Option 2** extracts 78-D MFCC features (13 MFCC + 13 Δ + 13 ΔΔ, mean & std) → `features/<class>_MFCC_Features.csv`.
+
 ---
 
-## Dataset & Attribution
+## Limitations
+- **Academic prototype — not clinically validated:** Trained and evaluated on a single 1,000-recording benchmark dataset (200 clips per class). It must not be used for medical diagnosis.
+- **No external cross-dataset validation yet:** Real-world recordings vary significantly across stethoscopes, ambient noise, and patient populations.
+- **Statistical feature pooling:** Aggregating frame-level MFCCs via mean and standard deviation discards beat-level temporal structure.
 
-Raw audio files and published reference PDFs are excluded from this repository via `.gitignore`. The extracted feature matrices in `features/` and trained model in `models/` are included so you can run training and inference immediately without downloading the raw audio.
+## Roadmap
+- [ ] Port feature extraction from MATLAB to Python (`librosa`) for a single-language, reproducible pipeline.
+- [ ] Evaluate cross-dataset generalization on the **CirCor DigiScope Phonocardiogram Dataset** (PhysioNet).
+- [ ] Compare against **2D Mel-Spectrogram / CQT CNN** and **CNN-GRU** sequence models to capture murmur timing and reduce AS/MVP and MS ambiguity.
+- [ ] Build a lightweight interactive demo (Streamlit / Gradio) for uploading a `.wav` PCG clip.
 
-To reproduce feature extraction from scratch, download the datasets and place them in `data/`:
+---
 
+## Team & Attribution
+
+Built as a B.E. Final-Year Project (*Department of Electronics and Communication Engineering, Anjuman Institute of Technology and Management (AITM), Bhatkal*) under the supervision of **Prof. Shrishail Bhat**:
+
+- **Zuraif Ahmed** (`2AB22EC046`)
+- **Ahmed Nujaih** (`2AB22EC004`)
+- **Hussain** (`2AB22EC015`)
+- **Syed Mohammed Afzan** (`2AB22EC041`)
+
+### Datasets
+Raw audio files and published reference PDFs are excluded via `.gitignore`:
 1. **Primary 5-Class Heart Sound Dataset (`data/raw/`):**
-   - Source: Yaseen et al., *Classification of Heart Sound Signal Using Multiple Features*, Applied Sciences 2018, 8(12), 2344 — https://github.com/yaseen21khan/Classification-of-Heart-Sound-Signal-Using-Multiple-Features-
-   - Expected structure: `data/raw/{AS,MR,MS,MVP,N}/*.wav` (200 recordings per class).
-2. **CirCor DigiScope Phonocardiogram Dataset v1.0.0 (`data/circor/`, optional):**
-   - Source: PhysioNet — https://physionet.org/content/circor-heart-sound/1.0.3/
-   - Note: Stored locally for future cross-dataset validation.
+   Yaseen et al., *Classification of Heart Sound Signal Using Multiple Features*, Applied Sciences 2018, 8(12), 2344 — https://github.com/yaseen21khan/Classification-of-Heart-Sound-Signal-Using-Multiple-Features-
+2. **CirCor DigiScope Phonocardiogram Dataset (`data/circor/`, optional):**
+   PhysioNet — https://physionet.org/content/circor-heart-sound/1.0.3/
 
 ## License
-
 The source code in this repository is licensed under the [MIT License](LICENSE). Third-party datasets remain under their respective original licenses and terms of use.
